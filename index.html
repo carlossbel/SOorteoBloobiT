@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ruleta de Sorteo</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #2563eb 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 40px;
+            padding: 20px;
+            flex-wrap: wrap;
+        }
+
+        /* ---------- Panel de participantes ---------- */
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 15px;
+            padding: 20px;
+            width: 340px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .panel h2 { margin: 0 0 10px; color: #1e3a8a; }
+        .panel small { color: #6b7280; }
+
+        textarea {
+            width: 100%;
+            height: 90px;
+            margin-top: 8px;
+            padding: 8px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+            resize: vertical;
+            font-family: inherit;
+        }
+
+        .btn {
+            border: none;
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .btn-primary { background: #1e3a8a; color: #fff; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-secondary { background: #e5e7eb; color: #374151; }
+        .btn-secondary:hover { background: #d1d5db; }
+        .btn-danger { background: #fee2e2; color: #b91c1c; }
+        .btn-danger:hover { background: #fecaca; }
+
+        .row { display: flex; gap: 8px; margin-top: 8px; }
+        .row .btn { flex: 1; }
+
+        .count { margin: 14px 0 6px; font-weight: bold; color: #1e3a8a; }
+
+        ul#list {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            overflow-y: auto;
+            flex: 1;
+            border-top: 1px solid #e5e7eb;
+        }
+        ul#list li {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 4px;
+            border-bottom: 1px solid #f3f4f6;
+            font-size: 14px;
+        }
+        ul#list li button {
+            background: none;
+            border: none;
+            color: #e11d48;
+            font-size: 18px;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .winners-title { margin: 14px 0 6px; font-weight: bold; color: #e11d48; }
+        ol#winners { margin: 0; padding-left: 22px; font-size: 14px; max-height: 120px; overflow-y: auto; }
+
+        /* ---------- Ruleta ---------- */
+        .wheel-area { display: flex; flex-direction: column; align-items: center; }
+
+        .header-title {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 10px 30px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            color: #1e3a8a;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .header-title h2 { margin: 0; }
+
+        .wheel-container {
+            position: relative;
+            width: min(500px, 85vw);
+            height: min(500px, 85vw);
+        }
+
+        #wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            box-shadow: 0 0 25px rgba(0,0,0,0.5);
+        }
+
+        .pointer {
+            position: absolute;
+            top: 50%;
+            right: -25px;
+            transform: translateY(-50%);
+            border-top: 20px solid transparent;
+            border-bottom: 20px solid transparent;
+            border-right: 40px solid #e11d48;
+            z-index: 10;
+            filter: drop-shadow(-2px 0 2px rgba(0,0,0,0.5));
+        }
+
+        .spin-button {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 110px;
+            height: 110px;
+            background: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 22px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0,0,0,0.4);
+            z-index: 10;
+            color: #1e3a8a;
+            border: 5px solid #1e3a8a;
+            user-select: none;
+        }
+        .spin-button:active { transform: translate(-50%, -50%) scale(0.95); }
+        .spin-button.disabled { opacity: 0.6; cursor: not-allowed; }
+
+        /* ---------- Modal ---------- */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 99;
+            display: none;
+        }
+        .modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #fff;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            text-align: center;
+            z-index: 100;
+            display: none;
+            min-width: 300px;
+        }
+        .modal h2 { margin-top: 0; color: #333; }
+        .modal h1 { color: #1e3a8a; font-size: 34px; margin: 15px 0 30px; }
+        .modal .row { justify-content: center; }
+        .modal .row .btn { flex: none; }
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <h2>Participantes</h2>
+        <small>Escribe un nombre por línea (o pega una lista).</small>
+        <textarea id="names-input" placeholder="Juan Pérez&#10;María López&#10;..."></textarea>
+        <div class="row">
+            <button class="btn btn-primary" onclick="addNames()">Agregar</button>
+            <button class="btn btn-danger" onclick="clearAll()">Borrar todo</button>
+        </div>
+
+        <div class="count" id="count">0 participantes</div>
+        <ul id="list"></ul>
+
+        <div class="winners-title">Ganadores</div>
+        <ol id="winners"></ol>
+    </div>
+
+    <div class="wheel-area">
+        <div class="header-title">
+            <h2 id="turn-display">Giro 1</h2>
+        </div>
+        <div class="wheel-container">
+            <canvas id="wheel" width="1000" height="1000"></canvas>
+            <div class="pointer"></div>
+            <div class="spin-button" id="spin-btn" onclick="spinWheel()">GIRAR</div>
+        </div>
+    </div>
+
+    <div class="overlay" id="overlay"></div>
+    <div class="modal" id="modal">
+        <h2>¡Ganador!</h2>
+        <h1 id="winner-name">Nombre</h1>
+        <div class="row">
+            <button class="btn btn-primary" onclick="closeModal(true)">Eliminar y continuar</button>
+            <button class="btn btn-secondary" onclick="closeModal(false)">Cerrar sin eliminar</button>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'ruleta-sorteo';
+        const colors = ['#1E3A8A', '#2563EB', '#3B82F6', '#60A5FA', '#93C5FD', '#1D4ED8'];
+
+        let participants = [];
+        let winners = [];
+        let isSpinning = false;
+        let currentRotation = 0;
+        let lastWinnerIndex = -1;
+
+        // ---------- Persistencia ----------
+        function save() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ participants, winners }));
+        }
+        function load() {
+            try {
+                const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+                if (data) {
+                    participants = data.participants || [];
+                    winners = data.winners || [];
+                }
+            } catch (e) { /* datos corruptos: empezar vacío */ }
+        }
+
+        // ---------- Lista ----------
+        function addNames() {
+            const input = document.getElementById('names-input');
+            const names = input.value
+                .split('\n')
+                .map(n => n.trim())
+                .filter(n => n.length > 0);
+            if (names.length === 0) return;
+            participants.push(...names);
+            input.value = '';
+            refresh();
+        }
+
+        function removeParticipant(index) {
+            if (isSpinning) return;
+            participants.splice(index, 1);
+            refresh();
+        }
+
+        function clearAll() {
+            if (isSpinning) return;
+            if (!confirm('¿Borrar todos los participantes y ganadores?')) return;
+            participants = [];
+            winners = [];
+            refresh();
+        }
+
+        function renderList() {
+            const list = document.getElementById('list');
+            list.innerHTML = '';
+            participants.forEach((name, i) => {
+                const li = document.createElement('li');
+                const span = document.createElement('span');
+                span.textContent = name;
+                const btn = document.createElement('button');
+                btn.textContent = '×';
+                btn.title = 'Quitar';
+                btn.onclick = () => removeParticipant(i);
+                li.append(span, btn);
+                list.appendChild(li);
+            });
+            document.getElementById('count').textContent =
+                `${participants.length} participante${participants.length === 1 ? '' : 's'}`;
+
+            const w = document.getElementById('winners');
+            w.innerHTML = '';
+            winners.forEach(name => {
+                const li = document.createElement('li');
+                li.textContent = name;
+                w.appendChild(li);
+            });
+
+            document.getElementById('turn-display').textContent =
+                participants.length === 0 ? 'Agrega participantes' : `Giro ${winners.length + 1}`;
+            document.getElementById('spin-btn').classList.toggle('disabled', participants.length < 1);
+        }
+
+        function refresh() {
+            save();
+            renderList();
+            drawWheel();
+        }
+
+        // ---------- Ruleta ----------
+        function drawWheel() {
+            const canvas = document.getElementById('wheel');
+            const ctx = canvas.getContext('2d');
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const radius = cx;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const n = participants.length;
+            if (n === 0) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = '#93C5FD';
+                ctx.fill();
+                return;
+            }
+
+            const slice = (2 * Math.PI) / n;
+            // Tamaño de letra según cantidad de nombres
+            const fontSize = Math.max(12, Math.min(40, Math.floor(900 / n)));
+
+            for (let i = 0; i < n; i++) {
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, radius, i * slice, (i + 1) * slice);
+                ctx.closePath();
+                // Evita que el primero y el último tengan el mismo color
+                let color = colors[i % colors.length];
+                if (i === n - 1 && n > 1 && i % colors.length === 0) color = colors[2];
+                ctx.fillStyle = color;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(i * slice + slice / 2);
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = '#FFF';
+                ctx.font = `bold ${fontSize}px Arial`;
+                let label = participants[i];
+                const maxWidth = radius - 140;
+                while (ctx.measureText(label).width > maxWidth && label.length > 3) {
+                    label = label.slice(0, -2) + '…';
+                    label = label.replace(/……$/, '…');
+                }
+                ctx.fillText(label, radius - 25, 0);
+                ctx.restore();
+            }
+        }
+
+        function spinWheel() {
+            if (isSpinning) return;
+            if (participants.length === 0) {
+                alert('Agrega al menos un participante.');
+                return;
+            }
+
+            isSpinning = true;
+            lastWinnerIndex = Math.floor(Math.random() * participants.length);
+
+            const sliceDeg = 360 / participants.length;
+            // Punto aleatorio dentro de la rebanada (no siempre el centro)
+            const offsetInSlice = sliceDeg * (0.2 + Math.random() * 0.6);
+            const target = lastWinnerIndex * sliceDeg + offsetInSlice;
+
+            const spins = 6;
+            // El puntero está a 0° (lado derecho): girar hasta que el target quede ahí
+            const finalRotation = currentRotation - (currentRotation % 360) + 360 * spins + (360 - target);
+            currentRotation = finalRotation;
+
+            const canvas = document.getElementById('wheel');
+            canvas.style.transition = 'transform 6s cubic-bezier(0.25, 0.1, 0.25, 1)';
+            canvas.style.transform = `rotate(${currentRotation}deg)`;
+
+            setTimeout(showResultModal, 6000);
+        }
+
+        function showResultModal() {
+            fireConfetti();
+            document.getElementById('winner-name').textContent = participants[lastWinnerIndex];
+            document.getElementById('overlay').style.display = 'block';
+            document.getElementById('modal').style.display = 'block';
+        }
+
+        function closeModal(remove) {
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('modal').style.display = 'none';
+
+            if (remove) {
+                const name = participants.splice(lastWinnerIndex, 1)[0];
+                winners.push(name);
+            }
+            isSpinning = false;
+
+            // Reiniciar rotación sin animación y redibujar
+            const canvas = document.getElementById('wheel');
+            canvas.style.transition = 'none';
+            canvas.style.transform = 'rotate(0deg)';
+            currentRotation = 0;
+
+            refresh();
+        }
+
+        function fireConfetti() {
+            const end = Date.now() + 4000;
+            const palette = ['#0000FF', '#1E3A8A', '#00BFFF', '#808080', '#A9A9A9'];
+            (function frame() {
+                confetti({ particleCount: 6, angle: 60, spread: 55, origin: { x: 0 }, colors: palette });
+                confetti({ particleCount: 6, angle: 120, spread: 55, origin: { x: 1 }, colors: palette });
+                if (Date.now() < end) requestAnimationFrame(frame);
+            }());
+        }
+
+        // Ctrl+Enter en el cuadro de texto agrega los nombres
+        document.getElementById('names-input').addEventListener('keydown', e => {
+            if (e.key === 'Enter' && e.ctrlKey) addNames();
+        });
+
+        load();
+        renderList();
+        drawWheel();
+    </script>
+</body>
+</html>
